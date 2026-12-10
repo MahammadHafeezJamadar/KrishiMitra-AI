@@ -1,0 +1,958 @@
+{
+  "validation": {
+    "threshold": 0.8017197847366333,
+    "tn": 881,
+    "fp": 0,
+    "fn": 0,
+    "tp": 765,
+    "accuracy": 1.0,
+    "false_accept_rate": 0.0,
+    "leaf_recall": 1.0,
+    "auc": 1.0
+  },
+  "test": {
+    "threshold": 0.8017197847366333,
+    "tn": 881,
+    "fp": 0,
+    "fn": 1,
+    "tp": 764,
+    "accuracy": 0.9993924665856622,
+    "false_accept_rate": 0.0,
+    "leaf_recall": 0.9986928104575163,
+    "auc": 0.9999985162434251
+  },
+  "per_category": {
+    "caltech101/stapler": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/chandelier": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "beans/angular_leaf_spot": {
+      "n": 27,
+      "correct": 27,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/brain": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/trilobite": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Orange___Haunglongbing_(Citrus_greening)": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "mango/Healthy": {
+      "n": 12,
+      "correct": 12,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/chain saw": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/wheelchair": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Cherry_(including_sour)___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/parachute": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/buddha": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Apple___Black_rot": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "plant_village/Potato___Late_blight": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "rice/Bacterial leaf blight": {
+      "n": 6,
+      "correct": 6,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "mango/Sooty Mould": {
+      "n": 12,
+      "correct": 12,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/flamingo_head": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Peach___Bacterial_spot": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "beans/healthy": {
+      "n": 27,
+      "correct": 27,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___Septoria_leaf_spot": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/ibis": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/English springer": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/tench": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Apple___Cedar_apple_rust": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/tick": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/dalmatian": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/crocodile_head": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Squash___Powdery_mildew": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/gramophone": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___Bacterial_spot": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/butterfly": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___Tomato_Yellow_Leaf_Curl_Virus": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/camera": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/crayfish": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/euphonium": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Potato___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___Spider_mites Two-spotted_spider_mite": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/dolphin": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Pepper,_bell___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/motorbikes": {
+      "n": 33,
+      "correct": 33,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/cup": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "beans/bean_rust": {
+      "n": 27,
+      "correct": 27,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/mayfly": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "mango/Die Back": {
+      "n": 12,
+      "correct": 12,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "plant_village/Grape___Leaf_blight_(Isariopsis_Leaf_Spot)": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/kangaroo": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/headphone": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/inline_skate": {
+      "n": 5,
+      "correct": 5,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/platypus": {
+      "n": 5,
+      "correct": 5,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/schooner": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___Target_Spot": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/church": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Raspberry___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "mango/Bacterial Canker": {
+      "n": 12,
+      "correct": 12,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/garbage truck": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Corn_(maize)___Common_rust_": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/sea_horse": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/mandolin": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "mango/Cutting Weevil": {
+      "n": 12,
+      "correct": 12,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/golf ball": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/gas pump": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/cassette player": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/elephant": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/crocodile": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "imagenette/160px-v2/French horn": {
+      "n": 22,
+      "correct": 22,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/pizza": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Peach___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/stegosaurus": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/emu": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Grape___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "plant_village/Potato___Early_blight": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/grand_piano": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/nautilus": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/garfield": {
+      "n": 5,
+      "correct": 5,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Corn_(maize)___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "mango/Gall Midge": {
+      "n": 12,
+      "correct": 12,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___Late_blight": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/soccer_ball": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___Leaf_Mold": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/lamp": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/faces_easy": {
+      "n": 15,
+      "correct": 15,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Strawberry___Leaf_scorch": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/bass": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Cherry_(including_sour)___Powdery_mildew": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___Tomato_mosaic_virus": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "mango/Powdery Mildew": {
+      "n": 12,
+      "correct": 12,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/cougar_face": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/lobster": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/dragonfly": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/chair": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/hawksbill": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/crab": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/menorah": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "rice/Leaf smut": {
+      "n": 6,
+      "correct": 6,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/saxophone": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/binocular": {
+      "n": 5,
+      "correct": 5,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/yin_yang": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Grape___Esca_(Black_Measles)": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/metronome": {
+      "n": 5,
+      "correct": 5,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Pepper,_bell___Bacterial_spot": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/anchor": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/ketch": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Blueberry___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/airplanes": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/dollar_bill": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/laptop": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/car_side": {
+      "n": 18,
+      "correct": 18,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/watch": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Apple___Apple_scab": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/electric_guitar": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/stop_sign": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/cougar_body": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/cellphone": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/rhino": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/ceiling_fan": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/cannon": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/scorpion": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Soybean___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "plant_village/Apple___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/flamingo": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Corn_(maize)___Northern_Leaf_Blight": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/llama": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/pagoda": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/faces": {
+      "n": 15,
+      "correct": 15,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Strawberry___healthy": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "plant_village/Tomato___Early_blight": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/wrench": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/panda": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/ant": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/okapi": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/scissors": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/pigeon": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/beaver": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/accordion": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "plant_village/Grape___Black_rot": {
+      "n": 15,
+      "correct": 15,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/ferry": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "mango/Anthracnose": {
+      "n": 12,
+      "correct": 12,
+      "label": 1,
+      "correct_rate": 1.0
+    },
+    "caltech101/helicopter": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/windsor_chair": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/snoopy": {
+      "n": 5,
+      "correct": 5,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/revolver": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/brontosaurus": {
+      "n": 6,
+      "correct": 6,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "rice/Brown spot": {
+      "n": 6,
+      "correct": 5,
+      "label": 1,
+      "correct_rate": 0.8333333333333334
+    },
+    "caltech101/umbrella": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/octopus": {
+      "n": 5,
+      "correct": 5,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/wild_cat": {
+      "n": 5,
+      "correct": 5,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/starfish": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/pyramid": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/rooster": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/barrel": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    },
+    "caltech101/minaret": {
+      "n": 7,
+      "correct": 7,
+      "label": 0,
+      "correct_rate": 1.0
+    }
+  },
+  "split_counts": {
+    "train": {
+      "0": 4050,
+      "1": 3570
+    },
+    "validation": {
+      "0": 881,
+      "1": 765
+    },
+    "test": {
+      "0": 881,
+      "1": 765
+    }
+  }
+}

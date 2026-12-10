@@ -1,0 +1,103 @@
+{
+  "version": "1.0.0-v1-experimental",
+  "runtime": "onnxruntime-web-wasm",
+  "generatedUtc": "2026-12-10T04:45:13Z",
+  "parityVerified": true,
+  "models": {
+    "leafValidator": {
+      "url": "/models/offline/leaf_validator.onnx",
+      "inputName": "input_image",
+      "sizeBytes": 5452902,
+      "sha256": "d1eda105261affb0ef3f78ce6f76e9ebd39af138e433ab4f01a28b87441ea93b",
+      "inputSize": [
+        160,
+        160
+      ],
+      "pixelRange": "0-255_float32_embedded_rescaling",
+      "acceptThreshold": 0.8017197847366333,
+      "parity": {
+        "samplesTested": 16,
+        "maxAbsDiff": 5.01e-06,
+        "decisionMatches": "16/16",
+        "meanLatencyMs": 29.54,
+        "passed": true
+      }
+    },
+    "diseaseDetector": {
+      "url": "/models/offline/crop_disease_model.onnx",
+      "inputName": "input_image",
+      "sizeBytes": 10267722,
+      "sha256": "2368ca2050f9eba70dd16441c85a5db35370671560b841cda0438ba3b6fa2576",
+      "inputSize": [
+        224,
+        224
+      ],
+      "pixelRange": "0-1_float32_divide_255",
+      "numClasses": 49,
+      "labels": [
+        "Apple___Apple_scab",
+        "Apple___Black_rot",
+        "Apple___Cedar_apple_rust",
+        "Apple___healthy",
+        "Blueberry___healthy",
+        "Cherry_(including_sour)___Powdery_mildew",
+        "Cherry_(including_sour)___healthy",
+        "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot",
+        "Corn_(maize)___Common_rust_",
+        "Corn_(maize)___Northern_Leaf_Blight",
+        "Corn_(maize)___healthy",
+        "Grape___Black_rot",
+        "Grape___Esca_(Black_Measles)",
+        "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)",
+        "Grape___healthy",
+        "Mango_Anthracnose",
+        "Mango_Bacterial Canker",
+        "Mango_Cutting Weevil",
+        "Mango_Die Back",
+        "Mango_Gall Midge",
+        "Mango_Healthy",
+        "Mango_Powdery Mildew",
+        "Mango_Sooty Mould",
+        "Orange___Haunglongbing_(Citrus_greening)",
+        "Peach___Bacterial_spot",
+        "Peach___healthy",
+        "Pepper,_bell___Bacterial_spot",
+        "Pepper,_bell___healthy",
+        "Potato___Early_blight",
+        "Potato___Late_blight",
+        "Potato___healthy",
+        "Raspberry___healthy",
+        "Rice_Bacterial leaf blight",
+        "Rice_Brown spot",
+        "Rice_Leaf smut",
+        "Soybean___healthy",
+        "Squash___Powdery_mildew",
+        "Strawberry___Leaf_scorch",
+        "Strawberry___healthy",
+        "Tomato___Bacterial_spot",
+        "Tomato___Early_blight",
+        "Tomato___Late_blight",
+        "Tomato___Leaf_Mold",
+        "Tomato___Septoria_leaf_spot",
+        "Tomato___Spider_mites Two-spotted_spider_mite",
+        "Tomato___Target_Spot",
+        "Tomato___Tomato_Yellow_Leaf_Curl_Virus",
+        "Tomato___Tomato_mosaic_virus",
+        "Tomato___healthy"
+      ],
+      "parity": {
+        "samplesTested": 16,
+        "maxAbsDiff": 5.72e-06,
+        "top1Matches": "16/16",
+        "top3Matches": "16/16",
+        "meanLatencyMs": 35.76,
+        "passed": true
+      }
+    }
+  },
+  "limitations": [
+    "Disease Detector V1 remains experimental (19.82% top-1 accuracy on independent field photos).",
+    "Grad-CAM heatmaps require the server Flask backend and are unavailable offline.",
+    "No pesticide or chemical dosage is recommended automatically offline."
+  ]
+}

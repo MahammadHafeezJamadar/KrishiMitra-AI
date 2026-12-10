@@ -1,0 +1,15 @@
+{
+  "default_min_confidence": 0.6,
+  "default_min_margin": 0.15,
+  "ood_min_vegetation_ratio": 0.08,
+  "ood_max_normalized_entropy": 0.72,
+  "per_crop": {},
+  "calibration": {
+    "calibrated_on_validation_set": false,
+    "calibration_source": null,
+    "calibrated_at": null,
+    "validation_samples": 0,
+    "target_accepted_accuracy": 0.95,
+    "notes": "Default heuristic thresholds active. Run backend/evaluate.py --dataset-dir <dir> --calibrate with labelled validation images to calibrate thresholds."
+  }
+}
