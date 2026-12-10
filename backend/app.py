@@ -129,7 +129,10 @@ def health():
             "error": bundle.load_error or val_info.get("error"),
         }
     )
-    return jsonify(payload)
+    resp = jsonify(payload)
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    return resp
 
 
 @app.get("/api/classes")

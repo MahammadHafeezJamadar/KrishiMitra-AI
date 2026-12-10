@@ -1,4 +1,4 @@
-const CACHE_NAME = 'krishimitra-shell-v5';
+const CACHE_NAME = 'krishimitra-shell-v6';
 const APP_SHELL = [
   '/',
   '/offline',
@@ -17,6 +17,14 @@ const APP_SHELL = [
   '/branding/logo-on-dark.png',
   '/branding/icon-192.png',
 ];
+
+function shouldBypassCache(url) {
+  if (url.origin !== self.location.origin) return true;
+  if (url.pathname.startsWith('/api/')) return true;
+  if (/\/(health|classes|thresholds|validate-leaf|predict)(\/|$)/i.test(url.pathname)) return true;
+  if (url.hostname.endsWith('onrender.com') || url.hostname.endsWith('data.gov.in')) return true;
+  return false;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -46,7 +54,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (shouldBypassCache(url)) return;
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
@@ -66,8 +74,10 @@ self.addEventListener('fetch', (event) => {
       (cached) =>
         cached ||
         fetch(event.request).then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+          }
           return res;
         })
     )

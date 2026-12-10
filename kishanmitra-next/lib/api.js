@@ -53,30 +53,93 @@ function writeWeatherCache(key, value) {
   }
 }
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 14000) {
+export const WARMUP_MAX_WINDOW_MS = 120_000;
+export const HEALTH_CHECK_TIMEOUT_MS = 15_000;
+export const WARMUP_BACKOFF_SCHEDULE_MS = [2500, 4000, 5000, 7000, 8000, 10_000];
+
+export function sanitizeBackendDiagnostic(raw) {
+  return String(raw || '')
+    .replace(/https?:\/\/[^\s)]+/gi, '[endpoint]')
+    .replace(/([?&](?:api[-_]?key|key|token)=)[^&\s]+/gi, '$1[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000, fetchImpl = fetch) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { ...options, signal: controller.signal });
+    const res = await fetchImpl(url, { ...options, signal: controller.signal });
     return res;
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function checkFlaskModelHealth() {
+export async function checkFlaskModelHealth({
+  timeoutMs = HEALTH_CHECK_TIMEOUT_MS,
+  fetchImpl = fetch,
+} = {}) {
   try {
-    const res = await fetchWithTimeout(`${getModelApiBase()}/health`, {}, 6000);
+    const res = await fetchWithTimeout(
+      `${getModelApiBase()}/health`,
+      {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      },
+      timeoutMs,
+      fetchImpl
+    );
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { configured: true, ok: false, modelLoaded: false };
+      const retryable = [408, 429, 500, 502, 503, 504].includes(res.status);
+      const code =
+        data?.errorCode === 'timeout' || res.status === 504
+          ? 'timeout'
+          : res.status >= 500
+          ? 'upstream_5xx'
+          : 'http_error';
+      const detail = sanitizeBackendDiagnostic(data?.error) || `HTTP ${res.status} while waking backend`;
+      return {
+        configured: true,
+        ok: false,
+        dualModelReady: false,
+        modelLoaded: false,
+        leafValidatorLoaded: false,
+        statusCode: res.status,
+        retryable,
+        diagnosticCode: code,
+        diagnosticMessage:
+          code === 'timeout'
+            ? 'Backend health request timed out (server may be cold-starting).'
+            : `${detail.replace(/\.+$/, '')}.`,
+      };
     }
-    const data = await res.json();
+
+    const modelLoaded = Boolean(data.model_loaded ?? false);
+    const leafValidatorLoaded = Boolean(data.leaf_validator_loaded ?? data.leaf_validator?.available ?? false);
+    const dualModelReady = Boolean(data.dual_model_ready ?? (modelLoaded && leafValidatorLoaded));
+    const backendError = sanitizeBackendDiagnostic(data.error || data.leaf_validator?.error || '');
+
     return {
       configured: true,
       ok: Boolean(data.ok ?? true),
-      dualModelReady: Boolean(data.dual_model_ready ?? (data.model_loaded && data.leaf_validator_loaded)),
-      modelLoaded: Boolean(data.model_loaded ?? false),
-      leafValidatorLoaded: Boolean(data.leaf_validator_loaded ?? data.leaf_validator?.available ?? false),
+      dualModelReady,
+      modelLoaded,
+      leafValidatorLoaded,
+      statusCode: res.status,
+      retryable: !dualModelReady && !backendError,
+      diagnosticCode: dualModelReady
+        ? 'ok'
+        : backendError
+        ? 'model_load_error'
+        : 'models_loading',
+      diagnosticMessage: dualModelReady
+        ? 'Both Leaf Validator and Disease Detector models are ready.'
+        : backendError
+        ? `Model loading error: ${backendError}`
+        : 'Backend responded; waiting for both trained models to finish loading.',
       architecture: data.architecture || 'MobileNetV2',
       numClasses: data.num_classes ?? data.classes ?? null,
       inputDimensions: data.input_dimensions || [224, 224, 3],
@@ -91,25 +154,240 @@ export async function checkFlaskModelHealth() {
       preprocessingSpec: data.preprocessing_spec || null,
       leafValidator: data.leaf_validator || null,
     };
-  } catch {
+  } catch (err) {
+    const isTimeout = err?.name === 'AbortError';
     return {
       configured: true,
       ok: false,
       dualModelReady: false,
       modelLoaded: false,
       leafValidatorLoaded: false,
+      statusCode: 0,
+      retryable: true,
+      diagnosticCode: isTimeout ? 'timeout' : 'network_error',
+      diagnosticMessage: isTimeout
+        ? 'Health check timed out while backend is cold-starting.'
+        : 'Network error reaching AI backend (waking up or offline).',
     };
   }
+}
+
+export function createModelWarmupController({
+  checkHealthFn = checkFlaskModelHealth,
+  maxWindowMs = WARMUP_MAX_WINDOW_MS,
+  backoffScheduleMs = WARMUP_BACKOFF_SCHEDULE_MS,
+  nowFn = () => Date.now(),
+  sleepFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  const listeners = new Set();
+  let runId = 0;
+  let inFlightPromise = null;
+  let state = {
+    status: 'idle', // 'idle' | 'warming_up' | 'connected' | 'unavailable'
+    attempt: 0,
+    startedAt: 0,
+    elapsedMs: 0,
+    maxWindowMs,
+    dualModelReady: false,
+    modelLoaded: false,
+    leafValidatorLoaded: false,
+    checking: false,
+    diagnosticCode: 'idle',
+    diagnosticMessage: '',
+    health: null,
+  };
+
+  function emit(nextPatch) {
+    state = { ...state, ...nextPatch };
+    listeners.forEach((fn) => {
+      try {
+        fn(state);
+      } catch {
+        // ignore listener errors
+      }
+    });
+  }
+
+  async function runLoop(forceRestart = false) {
+    if (!forceRestart && state.status === 'connected' && state.dualModelReady) {
+      return state;
+    }
+    if (!forceRestart && inFlightPromise) {
+      return inFlightPromise;
+    }
+
+    const myRun = ++runId;
+    const startedAt = nowFn();
+    emit({
+      status: 'warming_up',
+      attempt: 0,
+      startedAt,
+      elapsedMs: 0,
+      maxWindowMs,
+      checking: true,
+      diagnosticCode: 'warming_up',
+      diagnosticMessage: 'Waking up AI backend and verifying dual-model readiness...',
+    });
+
+    inFlightPromise = (async () => {
+      let attempt = 0;
+      let lastHealth = null;
+      while (myRun === runId) {
+        const elapsedBefore = Math.max(0, nowFn() - startedAt);
+        const budgetBefore = maxWindowMs - elapsedBefore;
+        if (attempt > 0 && budgetBefore <= 0) {
+          emit({
+            status: 'unavailable',
+            attempt,
+            elapsedMs: elapsedBefore,
+            dualModelReady: false,
+            modelLoaded: Boolean(lastHealth?.modelLoaded),
+            leafValidatorLoaded: Boolean(lastHealth?.leafValidatorLoaded),
+            checking: false,
+            diagnosticCode: lastHealth?.diagnosticCode || 'timeout',
+            diagnosticMessage:
+              lastHealth?.diagnosticMessage ||
+              'AI backend did not become ready within 120 seconds.',
+            health: lastHealth,
+          });
+          return state;
+        }
+
+        attempt += 1;
+        emit({ attempt, elapsedMs: elapsedBefore, checking: true });
+
+        const probeTimeout = Math.min(
+          HEALTH_CHECK_TIMEOUT_MS,
+          Math.max(500, budgetBefore)
+        );
+        const health = await checkHealthFn({ timeoutMs: probeTimeout });
+        lastHealth = health || null;
+        if (myRun !== runId) return state;
+
+        const elapsedAfter = Math.max(0, nowFn() - startedAt);
+        if (health?.dualModelReady) {
+          emit({
+            status: 'connected',
+            attempt,
+            elapsedMs: elapsedAfter,
+            dualModelReady: true,
+            modelLoaded: Boolean(health.modelLoaded),
+            leafValidatorLoaded: Boolean(health.leafValidatorLoaded),
+            checking: false,
+            diagnosticCode: 'ok',
+            diagnosticMessage: health.diagnosticMessage || 'Both trained AI models connected.',
+            health,
+          });
+          return state;
+        }
+
+        const timeRemaining = maxWindowMs - elapsedAfter;
+        const canRetry = Boolean(health?.retryable !== false) && timeRemaining > 2000;
+        if (!canRetry) {
+          emit({
+            status: 'unavailable',
+            attempt,
+            elapsedMs: elapsedAfter,
+            dualModelReady: false,
+            modelLoaded: Boolean(health?.modelLoaded),
+            leafValidatorLoaded: Boolean(health?.leafValidatorLoaded),
+            checking: false,
+            diagnosticCode: health?.diagnosticCode || 'timeout',
+            diagnosticMessage:
+              health?.diagnosticMessage ||
+              'AI backend did not become ready within 120 seconds.',
+            health: health || null,
+          });
+          return state;
+        }
+
+        emit({
+          status: 'warming_up',
+          attempt,
+          elapsedMs: elapsedAfter,
+          dualModelReady: false,
+          modelLoaded: Boolean(health?.modelLoaded),
+          leafValidatorLoaded: Boolean(health?.leafValidatorLoaded),
+          checking: false,
+          diagnosticCode: health?.diagnosticCode || 'warming_up',
+          diagnosticMessage:
+            health?.diagnosticMessage || 'AI backend starting on Render free tier...',
+          health: health || null,
+        });
+
+        const baseDelay =
+          backoffScheduleMs[Math.min(attempt - 1, backoffScheduleMs.length - 1)] || 8000;
+        const waitMs = Math.max(0, Math.min(baseDelay, timeRemaining - 500));
+        if (waitMs <= 0) {
+          emit({
+            status: 'unavailable',
+            attempt,
+            elapsedMs: Math.max(0, nowFn() - startedAt),
+            dualModelReady: false,
+            checking: false,
+            diagnosticCode: health?.diagnosticCode || 'timeout',
+            diagnosticMessage:
+              health?.diagnosticMessage ||
+              'AI backend warm-up reached the 120-second limit.',
+          });
+          return state;
+        }
+
+        await sleepFn(waitMs);
+      }
+      return state;
+    })().finally(() => {
+      if (myRun === runId) {
+        inFlightPromise = null;
+      }
+    });
+
+    return inFlightPromise;
+  }
+
+  return {
+    start: () => runLoop(false),
+    restart: () => runLoop(true),
+    getState: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      listener(state);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+const defaultWarmupController = createModelWarmupController();
+
+export function startBackendWarmup() {
+  return defaultWarmupController.start();
+}
+
+export function restartBackendWarmup() {
+  return defaultWarmupController.restart();
+}
+
+export function getBackendWarmupState() {
+  return defaultWarmupController.getState();
+}
+
+export function subscribeBackendWarmup(listener) {
+  return defaultWarmupController.subscribe(listener);
 }
 
 export async function validateLeafWithFlask(file) {
   try {
     const form = new FormData();
     form.append('image', file);
-    const res = await fetchWithTimeout(`${getModelApiBase()}/validate-leaf`, {
-      method: 'POST',
-      body: form,
-    });
+    const res = await fetchWithTimeout(
+      `${getModelApiBase()}/validate-leaf`,
+      {
+        method: 'POST',
+        cache: 'no-store',
+        body: form,
+      },
+      45000
+    );
     const data = await res.json().catch(() => ({}));
     if (res.status === 422) {
       return {
@@ -127,7 +405,7 @@ export async function validateLeafWithFlask(file) {
         accepted: false,
         statusCode: res.status,
         errorCode: data?.errorCode || 'leaf_validator_unavailable',
-        message: data?.error || 'Leaf Validator unavailable.',
+        message: sanitizeBackendDiagnostic(data?.error) || 'Leaf Validator unavailable.',
       };
     }
     return {
@@ -137,19 +415,29 @@ export async function validateLeafWithFlask(file) {
       leafValidation: data?.leaf_validation || null,
     };
   } catch (err) {
+    const isTimeout = err?.name === 'AbortError';
     return {
       ok: false,
       accepted: false,
       statusCode: 0,
-      errorCode: err?.name === 'AbortError' ? 'timeout' : 'network_error',
-      message: '',
+      errorCode: isTimeout ? 'timeout' : 'network_error',
+      message: isTimeout
+        ? 'Leaf validation timed out while backend was busy or waking up.'
+        : 'Network error reaching Leaf Validator service.',
     };
   }
 }
 
 export async function fetchSupportedClasses() {
   try {
-    const res = await fetchWithTimeout(`${getModelApiBase()}/classes`, {}, 6000);
+    const res = await fetchWithTimeout(
+      `${getModelApiBase()}/classes`,
+      {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      },
+      15000
+    );
     if (!res.ok) return { ok: false, classes: [], crops: [] };
     const data = await res.json();
     return {
@@ -176,10 +464,15 @@ export async function predictDiseaseWithFlask(file, options = {}) {
     ) {
       form.append('confidence_threshold', String(options.confidenceThreshold));
     }
-    const res = await fetchWithTimeout(`${getModelApiBase()}/predict`, {
-      method: 'POST',
-      body: form,
-    });
+    const res = await fetchWithTimeout(
+      `${getModelApiBase()}/predict`,
+      {
+        method: 'POST',
+        cache: 'no-store',
+        body: form,
+      },
+      45000
+    );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       return {
@@ -188,7 +481,7 @@ export async function predictDiseaseWithFlask(file, options = {}) {
         statusCode: res.status,
         rejectedByValidator: res.status === 422,
         errorCode: data?.errorCode || 'model_http_error',
-        message: data?.error || '',
+        message: sanitizeBackendDiagnostic(data?.error) || '',
         leafValidation: data?.leaf_validation || null,
       };
     }
@@ -256,10 +549,14 @@ export async function predictDiseaseWithFlask(file, options = {}) {
       raw: data,
     };
   } catch (err) {
+    const isTimeout = err?.name === 'AbortError';
     return {
       configured: true,
       ok: false,
-      errorCode: err?.name === 'AbortError' ? 'timeout' : 'network_error',
+      errorCode: isTimeout ? 'timeout' : 'network_error',
+      message: isTimeout
+        ? 'Prediction timed out while AI backend was running.'
+        : 'Network error communicating with AI model server.',
     };
   }
 }

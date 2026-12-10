@@ -23,10 +23,13 @@ import { useApp, Action } from '../Provider';
 import { db, getDiseaseText } from '../../lib/i18n';
 import { DISEASE_META } from '../../lib/data';
 import {
-  checkFlaskModelHealth,
   fetchSupportedClasses,
   validateLeafWithFlask,
   predictDiseaseWithFlask,
+  startBackendWarmup,
+  restartBackendWarmup,
+  subscribeBackendWarmup,
+  getBackendWarmupState,
 } from '../../lib/api';
 import { compareSelectedCrop, isScanDiagnosisBlocked } from '../../lib/tools';
 import {
@@ -215,7 +218,10 @@ export function DetectPage({ live = false }) {
     supportedCrops: [],
     confidenceThresholds: null,
     leafValidator: null,
+    diagnosticCode: 'idle',
+    diagnosticMessage: '',
   });
+  const [warmupState, setWarmupState] = useState(() => getBackendWarmupState());
   const [supportedClasses, setSupportedClasses] = useState([]);
   const [classSearch, setClassSearch] = useState('');
   const [selectedCrop, setSelectedCrop] = useState('auto');
@@ -258,38 +264,53 @@ export function DetectPage({ live = false }) {
   }
 
   async function refreshHealth() {
-    setModelHealth((prev) => ({ ...prev, checking: true }));
-    const [healthRes, classesRes] = await Promise.all([
-      checkFlaskModelHealth(),
-      fetchSupportedClasses(),
-    ]);
-    setModelHealth({
-      checking: false,
-      configured: healthRes.configured,
-      dualModelReady: Boolean(healthRes.dualModelReady),
-      modelLoaded: healthRes.modelLoaded,
-      leafValidatorLoaded: Boolean(healthRes.leafValidatorLoaded),
-      gradcamAvailable: healthRes.gradcamAvailable,
-      architecture: healthRes.architecture || 'MobileNetV2',
-      numClasses: healthRes.numClasses,
-      convLayer: healthRes.convLayer,
-      activeFormat: healthRes.activeFormat,
-      activeFormats: healthRes.activeFormats || null,
-      tfliteAvailable: healthRes.tfliteAvailable,
-      recordedMetrics: healthRes.recordedMetrics,
-      supportedCrops: healthRes.supportedCrops || classesRes.crops || [],
-      confidenceThresholds: healthRes.confidenceThresholds || null,
-      leafValidator: healthRes.leafValidator || null,
-    });
-    if (classesRes.ok) {
-      setSupportedClasses(classesRes.classes);
-    }
+    restartBackendWarmup();
   }
 
   useEffect(() => {
+    let active = true;
+    const unsub = subscribeBackendWarmup(async (snap) => {
+      if (!active) return;
+      setWarmupState(snap);
+      const h = snap.health;
+      setModelHealth((prev) => ({
+        ...prev,
+        checking: snap.status === 'warming_up',
+        configured: true,
+        dualModelReady: Boolean(snap.dualModelReady),
+        modelLoaded: Boolean(snap.modelLoaded),
+        leafValidatorLoaded: Boolean(snap.leafValidatorLoaded),
+        gradcamAvailable: Boolean(h?.gradcamAvailable ?? prev.gradcamAvailable),
+        architecture: h?.architecture || prev.architecture || 'MobileNetV2',
+        numClasses: h?.numClasses ?? prev.numClasses,
+        convLayer: h?.convLayer ?? prev.convLayer,
+        activeFormat: h?.activeFormat ?? prev.activeFormat,
+        activeFormats: h?.activeFormats ?? prev.activeFormats,
+        tfliteAvailable: Boolean(h?.tfliteAvailable ?? prev.tfliteAvailable),
+        recordedMetrics: h?.recordedMetrics ?? prev.recordedMetrics,
+        supportedCrops: h?.supportedCrops?.length ? h.supportedCrops : prev.supportedCrops,
+        confidenceThresholds: h?.confidenceThresholds ?? prev.confidenceThresholds,
+        leafValidator: h?.leafValidator ?? prev.leafValidator,
+        diagnosticCode: snap.diagnosticCode || 'idle',
+        diagnosticMessage: snap.diagnosticMessage || '',
+      }));
+
+      if (snap.dualModelReady) {
+        const classesRes = await fetchSupportedClasses();
+        if (active && classesRes.ok) {
+          setSupportedClasses(classesRes.classes);
+        }
+      }
+    });
+
     setCameraMode(live);
-    refreshHealth();
+    startBackendWarmup();
     refreshOfflineState();
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [live]);
 
   function stopCamera() {
@@ -709,55 +730,88 @@ export function DetectPage({ live = false }) {
   const filteredClasses = supportedClasses.filter((c) =>
     `${c.crop} ${c.disease} ${c.raw_label}`.toLowerCase().includes(classSearch.toLowerCase())
   );
+  const isWarmingUp = warmupState.status === 'warming_up' && !modelHealth.dualModelReady;
+  const isRefModeSelected = Boolean(selectedRefSample && REFERENCE_SAMPLES[selectedRefSample]);
+  const shouldRunOfflineReady = Boolean(
+    offlineStatus.ready && offlineStatus.parityVerified && (preferOfflineMode || !modelHealth.dualModelReady)
+  );
+  const modelsReadyForAnalysis = isRefModeSelected || Boolean(modelHealth.dualModelReady) || shouldRunOfflineReady;
+  const canAnalyzeCrop = Boolean(uploadedFile && !analyzing && modelsReadyForAnalysis);
+  const elapsedSec = Math.max(0, Math.round((warmupState.elapsedMs || 0) / 1000));
+  const warmupProgressPct = isWarmingUp
+    ? Math.min(95, Math.max(10, Math.round(((warmupState.elapsedMs || 0) / 120_000) * 85) + warmupState.attempt * 6))
+    : 100;
 
   return (
     <Shell
       section="detect"
-      badge={modelHealth.dualModelReady ? t('modelConnected') : t('modelNotConnected')}
+      badge={
+        modelHealth.dualModelReady
+          ? t('modelConnected')
+          : isWarmingUp
+            ? 'AI Models Starting...'
+            : t('modelNotConnected')
+      }
     >
       <div className="stack">
-        {/* Live Dual-Model / Offline AI Availability Banner */}
+        {/* Live Dual-Model / Warm-Up / Offline AI Availability Banner */}
         <div
           className={`panel ${modelHealth.dualModelReady
             ? 'limebg'
-            : offlineStatus.ready
+            : isWarmingUp || offlineStatus.ready
               ? 'yellowbg'
               : 'pinkbg'
             } between`}
           role="status"
+          aria-live="polite"
         >
-          <div className="stack" style={{ gap: 4 }}>
+          <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
             <div className="row">
-              {modelHealth.dualModelReady || offlineStatus.ready ? <CheckCircle2 size={20} /> : <ServerCrash size={20} />}
+              {modelHealth.dualModelReady || offlineStatus.ready ? (
+                <CheckCircle2 size={20} />
+              ) : isWarmingUp ? (
+                <RefreshCw size={20} className="spin" />
+              ) : (
+                <ServerCrash size={20} />
+              )}
               <strong>
-                {modelHealth.checking
-                  ? t('loading')
-                  : preferOfflineMode && offlineStatus.ready
-                    ? 'OFFLINE ONNX WASM MODE ACTIVE (No Network / Flask Required)'
-                    : modelHealth.dualModelReady
-                      ? `${t('modelConnected')} · Validator: ${modelHealth.activeFormats?.leaf_validator || 'KERAS'} + Detector: ${modelHealth.activeFormats?.disease_detector || 'H5'}`
+                {preferOfflineMode && offlineStatus.ready
+                  ? 'OFFLINE ONNX WASM MODE ACTIVE (No Network / Flask Required)'
+                  : modelHealth.dualModelReady
+                    ? `${t('modelConnected')} · Validator: ${modelHealth.activeFormats?.leaf_validator || 'KERAS'} + Detector: ${modelHealth.activeFormats?.disease_detector || 'H5'}`
+                    : isWarmingUp
+                      ? 'AI Models Starting...'
                       : offlineStatus.ready
                         ? 'Flask Offline — Browser Offline AI Ready (Dual ONNX WASM)'
                         : t('modelNotConnected')}
               </strong>
             </div>
+
+            {isWarmingUp && (
+              <div className="scan-progress-track" aria-label="Backend warm-up progress" style={{ maxWidth: 420 }}>
+                <div className="scan-progress-fill" style={{ width: `${warmupProgressPct}%` }} />
+              </div>
+            )}
+
             <p className="muted" style={{ fontSize: 13 }}>
               {modelHealth.dualModelReady && !preferOfflineMode
                 ? `Validator: 160×160 RGB (0–255) · Threshold: ${((modelHealth.leafValidator?.threshold || 0.8017) * 100).toFixed(2)}% · Detector: ${modelHealth.numClasses || 49} classes (${cropOptions.length} crops, 224×224 /255) · Grad-CAM: ${modelHealth.gradcamAvailable ? modelHealth.convLayer || 'Ready' : 'Unavailable'
                 } · Field Validation: Pending`
-                : offlineStatus.ready
-                  ? `Running verified ONNX Dual-Model WASM (${(offlineStatus.totalBytes / 1048576).toFixed(1)} MB cached, SHA-256 verified) · Grad-CAM: Online Only · V1 remains Experimental.`
-                  : `${t('dualModelRequiredNote')} (${modelHealth.leafValidatorLoaded ? 'Validator Ready' : 'Validator Unavailable'} / ${modelHealth.modelLoaded ? 'Detector Ready' : 'Detector Unavailable'})`}
+                : isWarmingUp
+                  ? `Waking up AI backend on Render (attempt #${Math.max(1, warmupState.attempt || 1)}, ${elapsedSec}s / 120s). Auto-reconnecting as soon as both models report ready.${modelHealth.diagnosticMessage ? ` (${modelHealth.diagnosticMessage})` : ''}`
+                  : offlineStatus.ready
+                    ? `Running verified ONNX Dual-Model WASM (${(offlineStatus.totalBytes / 1048576).toFixed(1)} MB cached, SHA-256 verified) · Grad-CAM: Online Only · V1 remains Experimental.`
+                    : `${t('dualModelRequiredNote')} (${modelHealth.leafValidatorLoaded ? 'Validator Ready' : 'Validator Unavailable'} / ${modelHealth.modelLoaded ? 'Detector Ready' : 'Detector Unavailable'})${modelHealth.diagnosticMessage ? ` · [${modelHealth.diagnosticCode || 'unavailable'}] ${modelHealth.diagnosticMessage}` : ''}`}
             </p>
           </div>
           <button
             type="button"
             className="btn sm dark"
             onClick={refreshHealth}
-            disabled={modelHealth.checking}
+            disabled={isWarmingUp}
           >
-            <RefreshCw size={14} />
-            {t('retry')}
+            <RefreshCw size={14} className={isWarmingUp ? 'spin' : ''} />
+            {isWarmingUp ? 'Starting...' : t('retry')}
           </button>
         </div>
 
@@ -956,16 +1010,29 @@ export function DetectPage({ live = false }) {
               type="button"
               className="btn dark lg full"
               onClick={analyzeCrop}
-              disabled={analyzing || !uploadedFile}
+              disabled={!canAnalyzeCrop}
+              title={
+                !modelsReadyForAnalysis
+                  ? isWarmingUp
+                    ? 'Waiting for both genuine AI models to finish starting...'
+                    : 'Both Leaf Validator and Disease Detector must be ready before analysis.'
+                  : undefined
+              }
             >
-              {analyzing ? <RefreshCw size={18} /> : <FlaskConical size={18} />}
+              {analyzing || (!modelsReadyForAnalysis && isWarmingUp) ? (
+                <RefreshCw size={18} className="spin" />
+              ) : (
+                <FlaskConical size={18} />
+              )}
               {analyzing
                 ? analysisStage === 'reference'
                   ? `Loading Reference Assessment... ${scanProgress}%`
                   : analysisStage === 'analyzing'
                     ? t('stage2Analyzing')
                     : t('stage1Validating')
-                : t('analyze')}
+                : !modelsReadyForAnalysis && isWarmingUp
+                  ? 'AI Models Starting...'
+                  : t('analyze')}
             </button>
 
             <LazyDetectScanner3D
@@ -1043,10 +1110,18 @@ export function DetectPage({ live = false }) {
             ) : !result ? (
               <div className="panel creambg stack">
                 <p>
-                  {modelHealth.dualModelReady || offlineStatus.ready ? t('empty') : t('modelNotConnected')}
+                  {modelHealth.dualModelReady || offlineStatus.ready
+                    ? t('empty')
+                    : isWarmingUp
+                      ? `AI Models Starting... Waking backend (${elapsedSec}s / 120s). Analyze Crop will unlock automatically when both models are ready.`
+                      : t('modelNotConnected')}
                 </p>
                 {!modelHealth.dualModelReady && !offlineStatus.ready && (
-                  <small className="muted">{t('dualModelRequiredNote')}</small>
+                  <small className="muted">
+                    {isWarmingUp
+                      ? modelHealth.diagnosticMessage || 'Free-tier Render instances take up to ~90s to cold-boot TensorFlow models.'
+                      : modelHealth.diagnosticMessage || t('dualModelRequiredNote')}
+                  </small>
                 )}
               </div>
             ) : (

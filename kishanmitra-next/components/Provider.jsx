@@ -30,7 +30,12 @@ import {
   languageNames,
 } from '../lib/i18n';
 import { DISEASE_META } from '../lib/data';
-import { sendChatMessage } from '../lib/api';
+import {
+  sendChatMessage,
+  startBackendWarmup,
+  restartBackendWarmup,
+  subscribeBackendWarmup,
+} from '../lib/api';
 import { isSpeechRecSupported, startVoiceRecognition } from '../lib/voice';
 import { loadRecoveryCases } from '../lib/recoveryDb';
 import { VoiceControls } from './ui/VoiceControls';
@@ -124,6 +129,19 @@ export function AppProvider({ children }) {
   const [profile, setProfile] = useState({ name: '', location: '', phone: '' });
   const [speechSettings, setSpeechSettings] = useState({ rate: 1, voiceURI: '' });
   const [recoveryCases, setRecoveryCases] = useState([]);
+  const [modelWarmup, setModelWarmup] = useState({
+    status: 'idle',
+    attempt: 0,
+    elapsedMs: 0,
+    maxWindowMs: 120_000,
+    dualModelReady: false,
+    modelLoaded: false,
+    leafValidatorLoaded: false,
+    checking: false,
+    diagnosticCode: 'idle',
+    diagnosticMessage: '',
+    health: null,
+  });
 
   const refreshRecoveryCases = async () => {
     const list = await loadRecoveryCases();
@@ -174,14 +192,27 @@ export function AppProvider({ children }) {
     refreshRecoveryCases();
 
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker
+        .register('/sw.js', { updateViaCache: 'none' })
+        .then((reg) => reg.update?.())
+        .catch(() => {});
     }
 
-    const sync = () => setOnline(navigator.onLine);
+    const unsubWarmup = subscribeBackendWarmup((snap) => setModelWarmup(snap));
+    if (navigator.onLine !== false) {
+      startBackendWarmup();
+    }
+
+    const sync = () => {
+      const isOn = navigator.onLine;
+      setOnline(isOn);
+      if (isOn) startBackendWarmup();
+    };
     sync();
     window.addEventListener('online', sync);
     window.addEventListener('offline', sync);
     return () => {
+      unsubWarmup();
       window.removeEventListener('online', sync);
       window.removeEventListener('offline', sync);
     };
@@ -277,6 +308,8 @@ export function AppProvider({ children }) {
         saveSpeechSettings,
         recoveryCases,
         refreshRecoveryCases,
+        modelWarmup,
+        retryBackendWarmup: restartBackendWarmup,
       }}
     >
       {children}

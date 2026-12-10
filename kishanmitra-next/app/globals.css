@@ -1805,6 +1805,14 @@ h3.ref-crop-heading {
   letter-spacing: -0.02em;
 }
 
+@keyframes spinRotate {
+  to { transform: rotate(360deg); }
+}
+
+.spin {
+  animation: spinRotate 1s linear infinite;
+}
+
 @media (min-width: 768px) {
   .panel h3.ref-crop-heading,
   h3.ref-crop-heading {
