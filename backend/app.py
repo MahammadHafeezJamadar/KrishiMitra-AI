@@ -12,6 +12,7 @@ from flask_cors import CORS
 from PIL import Image, UnidentifiedImageError
 
 from leaf_validator import load_leaf_validator, sanitize_json_value
+from mandi_service import check_rate_limit, fetch_mandi_prices, validate_mandi_params
 from model_bundle import ModelBundle, parse_class_label
 
 MODELS_DIR = BASE_DIR / "models"
@@ -158,6 +159,35 @@ def list_classes():
 @app.get("/api/thresholds")
 def get_thresholds():
     return jsonify(sanitize_json_value({"ok": True, "thresholds": bundle.thresholds}))
+
+
+@app.get("/api/mandi")
+def get_mandi_prices():
+    """Fetch official daily AGMARKNET / data.gov.in wholesale prices with rate limit & caching."""
+    forwarded_for = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    client_ip = forwarded_for or request.remote_addr or "local"
+    allowed, retry_after = check_rate_limit(client_ip)
+    if not allowed:
+        resp = jsonify(
+            {
+                "ok": False,
+                "mode": "rate_limited",
+                "errorCode": "rate_limited",
+                "message": f"Too many requests. Please wait {retry_after}s before retrying.",
+                "records": [],
+            }
+        )
+        resp.status_code = 429
+        resp.headers["Retry-After"] = str(retry_after)
+        return resp
+
+    params, err_tuple = validate_mandi_params(request.args)
+    if err_tuple:
+        body, status = err_tuple
+        return jsonify(body), status
+
+    body, status = fetch_mandi_prices(params)
+    return jsonify(sanitize_json_value(body)), status
 
 
 @app.get("/api/model/tflite")

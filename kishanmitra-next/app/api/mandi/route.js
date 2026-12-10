@@ -1,7 +1,11 @@
 /**
  * Server-side Official AGMARKNET / data.gov.in Mandi Price API Route.
  * Uses resource ID 9ef84268-d588-465a-a308-a864a43d0070 ("Current Daily Price of Various Commodities").
- * Never fabricates market prices when DATA_GOV_API_KEY / NEXT_PUBLIC_MANDI_API_URL is absent or fails.
+ * Supports:
+ *   1. Direct server-side data.gov.in AGMARKNET integration (default in local / direct mode).
+ *   2. Render Flask backend alternative provider (`MANDI_BACKEND_URL` / `NEXT_PUBLIC_MODEL_API_URL` / fallback `https://krishimitra-ai-m43c.onrender.com`)
+ *      when `MANDI_PROVIDER=render` (explicit switch after Render verification) or automatically on direct network failure (`ECONNREFUSED` / timeout).
+ * Never disables TLS verification and never fabricates market prices.
  */
 import https from 'node:https';
 import http from 'node:http';
@@ -10,9 +14,9 @@ import zlib from 'node:zlib';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 25;
-export const preferredRegion = 'bom1';
 
 const OGD_RESOURCE_ID = '9ef84268-d588-465a-a308-a864a43d0070';
+const DEFAULT_RENDER_BACKEND_URL = 'https://krishimitra-ai-m43c.onrender.com';
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const mandiCache = new Map();
 
@@ -55,7 +59,7 @@ function fetchViaNodeHttpIpv4(targetUrl, { timeoutMs = 9000 } = {}) {
       parsed,
       {
         method: 'GET',
-        family: 4, // Prefer IPv4 to avoid serverless IPv6/NAT64 stalls while keeping full TLS verification
+        family: 4,
         rejectUnauthorized: true,
         headers: {
           ...REQUEST_HEADERS,
@@ -111,9 +115,8 @@ function extractErrorCode(err) {
 
 async function fetchUpstreamWithRetry(targetUrl, { secretForLog = '', safeTargetDesc = '' } = {}) {
   const attempts = [
-    { transport: 'fetch', timeoutMs: 8500, backoffMs: 350 },
-    { transport: 'https-ipv4', timeoutMs: 9500, backoffMs: 800 },
-    { transport: 'https-ipv4', timeoutMs: 10000, backoffMs: 0 },
+    { transport: 'fetch', timeoutMs: 7500, backoffMs: 300 },
+    { transport: 'https-ipv4', timeoutMs: 8500, backoffMs: 500 },
   ];
 
   let lastResult = null;
@@ -132,13 +135,11 @@ async function fetchUpstreamWithRetry(targetUrl, { secretForLog = '', safeTarget
       }
 
       lastResult = { ...res, transport: spec.transport };
-      const snippet = redactForLog(res.text.slice(0, 200).replace(/\s+/g, ' '), secretForLog);
+      const snippet = redactForLog(res.text.slice(0, 180).replace(/\s+/g, ' '), secretForLog);
       console.warn(
         `[mandi-api] attempt=${i + 1}/${attempts.length} transport=${spec.transport} status=${res.status} target=${safeTargetDesc} detail=${JSON.stringify(snippet)}`
       );
 
-      // Retry only on transient gateway / rate-limit statuses; non-retryable 401/403 returns cleanly after attempt 1?
-      // Retry once on 403 via https-ipv4 in case edge WAF objected to fetch/undici headers; stop immediately if 403 repeats.
       const retryableHttp = [429, 500, 502, 503, 504].includes(res.status) || (res.status === 403 && i === 0);
       if (!retryableHttp) {
         return { ok: false, kind: 'upstream_error', status: res.status, snippet, transport: spec.transport };
@@ -158,7 +159,7 @@ async function fetchUpstreamWithRetry(targetUrl, { secretForLog = '', safeTarget
   }
 
   if (lastResult) {
-    const snippet = redactForLog(lastResult.text.slice(0, 200).replace(/\s+/g, ' '), secretForLog);
+    const snippet = redactForLog(lastResult.text.slice(0, 180).replace(/\s+/g, ' '), secretForLog);
     return { ok: false, kind: 'upstream_error', status: lastResult.status, snippet, transport: lastResult.transport };
   }
 
@@ -170,113 +171,9 @@ async function fetchUpstreamWithRetry(targetUrl, { secretForLog = '', safeTarget
   };
 }
 
-export async function GET(request) {
-  const { searchParams } = new URL(request.url);
-  const state = (searchParams.get('state') || '').trim();
-  const district = (searchParams.get('district') || '').trim();
-  const commodity = (searchParams.get('commodity') || '').trim();
-  const limit = Math.min(200, Math.max(10, Number(searchParams.get('limit') || 100)));
-
-  const dataGovKey = sanitizeEnvValue(process.env.DATA_GOV_API_KEY);
-  const customMandiUrl = sanitizeEnvValue(process.env.NEXT_PUBLIC_MANDI_API_URL);
-
-  if (!dataGovKey && !customMandiUrl) {
-    return Response.json(
-      {
-        ok: false,
-        mode: 'credentials_missing',
-        source: 'Open Government Data Platform (data.gov.in AGMARKNET)',
-        message:
-          'DATA_GOV_API_KEY is not configured. Upload an official AGMARKNET CSV or enter local APMC prices manually.',
-        records: [],
-      },
-      { status: 200 }
-    );
-  }
-
-  const cacheKey = `${state}|${district}|${commodity}|${limit}`;
-  const cached = mandiCache.get(cacheKey);
-  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
-    return Response.json({ ...cached.payload, cached: true }, { status: 200 });
-  }
-
-  let url = '';
-  let safeTargetDesc = '';
-  if (customMandiUrl) {
-    const params = new URLSearchParams();
-    if (state) params.set('state', state);
-    if (district) params.set('district', district);
-    if (commodity) params.set('commodity', commodity);
-    url = `${customMandiUrl}${customMandiUrl.includes('?') ? '&' : '?'}${params.toString()}`;
-    safeTargetDesc = 'custom_mandi_url';
-  } else {
-    const params = new URLSearchParams({
-      'api-key': dataGovKey,
-      format: 'json',
-      limit: String(limit),
-    });
-    if (state) params.set('filters[state]', state);
-    if (district) params.set('filters[district]', district);
-    if (commodity) params.set('filters[commodity]', commodity);
-    url = `https://api.data.gov.in/resource/${OGD_RESOURCE_ID}?${params.toString()}`;
-    safeTargetDesc = `api.data.gov.in/resource/${OGD_RESOURCE_ID}(keyLen=${dataGovKey.length},state=${state || 'all'})`;
-  }
-
-  const upstream = await fetchUpstreamWithRetry(url, {
-    secretForLog: dataGovKey,
-    safeTargetDesc,
-  });
-
-  if (!upstream.ok) {
-    if (upstream.kind === 'upstream_error') {
-      return Response.json(
-        {
-          ok: false,
-          mode: 'upstream_error',
-          upstreamStatus: upstream.status,
-          source: 'Open Government Data Platform (data.gov.in)',
-          message:
-            upstream.status === 403
-              ? 'Official market API returned HTTP 403 (verify DATA_GOV_API_KEY in .env.local/Vercel and restart server). Use CSV import or manual entry instead.'
-              : `Official market API returned HTTP ${upstream.status}. Use CSV import or manual entry instead.`,
-          records: [],
-        },
-        { status: 502 }
-      );
-    }
-
-    return Response.json(
-      {
-        ok: false,
-        mode: upstream.kind,
-        errorCode: upstream.errorCode,
-        source: 'Open Government Data Platform (data.gov.in)',
-        message: 'Could not reach official mandi API right now. Upload CSV or enter local prices.',
-        records: [],
-      },
-      { status: 504 }
-    );
-  }
-
-  let data;
-  try {
-    data = JSON.parse(upstream.text || '{}');
-  } catch (parseErr) {
-    console.error(`[mandi-api] invalid JSON from ${safeTargetDesc}: ${parseErr?.message}`);
-    return Response.json(
-      {
-        ok: false,
-        mode: 'upstream_error',
-        source: 'Open Government Data Platform (data.gov.in)',
-        message: 'Official market API returned an invalid response format. Use CSV import or manual entry instead.',
-        records: [],
-      },
-      { status: 502 }
-    );
-  }
-
+function normalizeRecords(data) {
   const rawList = Array.isArray(data?.records) ? data.records : Array.isArray(data) ? data : [];
-  const records = rawList
+  return rawList
     .map((r, idx) => ({
       id: `ogd-${idx}-${r.market || r.mandi || idx}`,
       crop: String(r.commodity || r.crop || '').trim(),
@@ -292,19 +189,221 @@ export async function GET(request) {
       arrivalDate: String(r.arrival_date || r.date || '').trim(),
     }))
     .filter((r) => r.crop && Number.isFinite(r.modalPrice) && r.modalPrice > 0);
+}
 
-  const payload = {
-    ok: true,
-    cached: false,
-    mode: 'live_daily_mandi',
-    source: customMandiUrl
-      ? 'Configured Authorized Mandi API'
-      : 'AGMARKNET — Open Government Data Platform (data.gov.in)',
-    updatedAt: new Date().toISOString(),
-    note: 'Reported daily APMC wholesale market prices (not real-time streaming).',
-    records,
-  };
+function resolveRenderBaseUrl() {
+  const explicit = sanitizeEnvValue(process.env.MANDI_BACKEND_URL || process.env.RENDER_BACKEND_URL);
+  if (explicit && /^https?:\/\//i.test(explicit)) return explicit.replace(/\/+$/, '');
+  const modelUrl = sanitizeEnvValue(process.env.NEXT_PUBLIC_MODEL_API_URL);
+  if (modelUrl && /onrender\.com/i.test(modelUrl)) return modelUrl.replace(/\/+$/, '');
+  return DEFAULT_RENDER_BACKEND_URL;
+}
 
-  mandiCache.set(cacheKey, { ts: Date.now(), payload });
-  return Response.json(payload, { status: 200 });
+async function fetchFromRenderBackend({ state, district, commodity, market, limit }) {
+  const baseUrl = resolveRenderBaseUrl();
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (state) qs.set('state', state);
+  if (district) qs.set('district', district);
+  if (commodity) qs.set('commodity', commodity);
+  if (market) qs.set('market', market);
+
+  const renderUrl = `${baseUrl}/api/mandi?${qs.toString()}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 14000);
+  try {
+    const res = await fetch(renderUrl, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: REQUEST_HEADERS,
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text || '{}');
+    } catch {
+      json = null;
+    }
+    if (!res.ok || !json?.ok) {
+      console.warn(
+        `[mandi-api] render-provider status=${res.status} ok=${Boolean(json?.ok)} mode=${json?.mode || 'http_error'} target=${baseUrl}/api/mandi`
+      );
+      return {
+        ok: false,
+        status: res.status,
+        mode: json?.mode || 'upstream_error',
+        errorCode: json?.errorCode || `HTTP_${res.status}`,
+        message: json?.message || `Render backend returned HTTP ${res.status}.`,
+      };
+    }
+    return { ok: true, payload: { ...json, via: 'render_backend' } };
+  } catch (err) {
+    const code = extractErrorCode(err);
+    console.warn(`[mandi-api] render-provider errorCode=${code} target=${baseUrl}/api/mandi`);
+    return {
+      ok: false,
+      status: 504,
+      mode: err?.name === 'AbortError' || code === 'ETIMEDOUT' ? 'timeout' : 'network_error',
+      errorCode: code,
+      message: 'Could not reach Render Mandi backend.',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function GET(request) {
+  const { searchParams } = new URL(request.url);
+  const state = (searchParams.get('state') || '').trim();
+  const district = (searchParams.get('district') || '').trim();
+  const commodity = (searchParams.get('commodity') || '').trim();
+  const market = (searchParams.get('market') || '').trim();
+  const limit = Math.min(200, Math.max(10, Number(searchParams.get('limit') || 100) || 100));
+
+  const dataGovKey = sanitizeEnvValue(process.env.DATA_GOV_API_KEY);
+  const customMandiUrl = sanitizeEnvValue(process.env.NEXT_PUBLIC_MANDI_API_URL);
+  const mandiProvider = sanitizeEnvValue(process.env.MANDI_PROVIDER || 'auto').toLowerCase();
+  const hasExplicitRenderConfig = Boolean(
+    sanitizeEnvValue(process.env.MANDI_BACKEND_URL || process.env.RENDER_BACKEND_URL) ||
+      mandiProvider === 'render'
+  );
+
+  if (!dataGovKey && !customMandiUrl && !hasExplicitRenderConfig) {
+    return Response.json(
+      {
+        ok: false,
+        mode: 'credentials_missing',
+        source: 'Open Government Data Platform (data.gov.in AGMARKNET)',
+        message:
+          'DATA_GOV_API_KEY is not configured. Upload an official AGMARKNET CSV or enter local APMC prices manually.',
+        records: [],
+      },
+      { status: 200 }
+    );
+  }
+
+  const cacheKey = `${mandiProvider}|${state}|${district}|${commodity}|${market}|${limit}`;
+  const cached = mandiCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    return Response.json({ ...cached.payload, cached: true }, { status: 200 });
+  }
+
+  // Explicit Render mode (enable via MANDI_PROVIDER=render only after Render /api/mandi verification passes)
+  if (mandiProvider === 'render') {
+    const renderRes = await fetchFromRenderBackend({ state, district, commodity, market, limit });
+    if (renderRes.ok) {
+      mandiCache.set(cacheKey, { ts: Date.now(), payload: renderRes.payload });
+      return Response.json(renderRes.payload, { status: 200 });
+    }
+    return Response.json(
+      {
+        ok: false,
+        mode: renderRes.mode,
+        errorCode: renderRes.errorCode,
+        source: 'Open Government Data Platform (data.gov.in via Render)',
+        message: `${renderRes.message} Upload CSV or enter local prices manually.`,
+        records: [],
+      },
+      { status: renderRes.status === 504 ? 504 : 502 }
+    );
+  }
+
+  // Direct AGMARKNET / Custom Mandi URL flow (default on localhost & auto mode)
+  let url = '';
+  let safeTargetDesc = '';
+  if (customMandiUrl) {
+    const params = new URLSearchParams();
+    if (state) params.set('state', state);
+    if (district) params.set('district', district);
+    if (commodity) params.set('commodity', commodity);
+    if (market) params.set('market', market);
+    url = `${customMandiUrl}${customMandiUrl.includes('?') ? '&' : '?'}${params.toString()}`;
+    safeTargetDesc = 'custom_mandi_url';
+  } else if (dataGovKey) {
+    const params = new URLSearchParams({
+      'api-key': dataGovKey,
+      format: 'json',
+      limit: String(limit),
+    });
+    if (state) params.set('filters[state]', state);
+    if (district) params.set('filters[district]', district);
+    if (commodity) params.set('filters[commodity]', commodity);
+    if (market) params.set('filters[market]', market);
+    url = `https://api.data.gov.in/resource/${OGD_RESOURCE_ID}?${params.toString()}`;
+    safeTargetDesc = `api.data.gov.in/resource/${OGD_RESOURCE_ID}(keyLen=${dataGovKey.length},state=${state || 'all'},market=${market || 'all'})`;
+  }
+
+  let directUpstream = null;
+  if (url) {
+    directUpstream = await fetchUpstreamWithRetry(url, {
+      secretForLog: dataGovKey,
+      safeTargetDesc,
+    });
+
+    if (directUpstream.ok) {
+      try {
+        const data = JSON.parse(directUpstream.text || '{}');
+        const records = normalizeRecords(data);
+        const payload = {
+          ok: true,
+          cached: false,
+          mode: 'live_daily_mandi',
+          source: customMandiUrl
+            ? 'Configured Authorized Mandi API'
+            : 'AGMARKNET — Open Government Data Platform (data.gov.in)',
+          updatedAt: new Date().toISOString(),
+          note: 'Reported daily APMC wholesale market prices (not real-time streaming).',
+          records,
+        };
+        mandiCache.set(cacheKey, { ts: Date.now(), payload });
+        return Response.json(payload, { status: 200 });
+      } catch (parseErr) {
+        console.error(`[mandi-api] invalid JSON from ${safeTargetDesc}: ${parseErr?.message}`);
+        directUpstream = { ok: false, kind: 'upstream_error', status: 502 };
+      }
+    }
+  }
+
+  // Automatic Render fallback when direct data.gov.in is blocked/refused (e.g. Vercel AWS ECONNREFUSED) or explicit backend URL is set
+  const shouldTryRenderFallback =
+    hasExplicitRenderConfig ||
+    (directUpstream && (directUpstream.kind === 'network_error' || directUpstream.kind === 'timeout'));
+
+  if (shouldTryRenderFallback) {
+    const renderRes = await fetchFromRenderBackend({ state, district, commodity, market, limit });
+    if (renderRes.ok) {
+      const payload = { ...renderRes.payload, via: 'render_backend_fallback' };
+      mandiCache.set(cacheKey, { ts: Date.now(), payload });
+      return Response.json(payload, { status: 200 });
+    }
+  }
+
+  if (directUpstream?.kind === 'upstream_error') {
+    return Response.json(
+      {
+        ok: false,
+        mode: 'upstream_error',
+        upstreamStatus: directUpstream.status,
+        source: 'Open Government Data Platform (data.gov.in)',
+        message:
+          directUpstream.status === 403
+            ? 'Official market API returned HTTP 403 (verify DATA_GOV_API_KEY and restart server). Use CSV import or manual entry instead.'
+            : `Official market API returned HTTP ${directUpstream.status}. Use CSV import or manual entry instead.`,
+        records: [],
+      },
+      { status: 502 }
+    );
+  }
+
+  return Response.json(
+    {
+      ok: false,
+      mode: directUpstream?.kind || 'network_error',
+      errorCode: directUpstream?.errorCode || 'NETWORK_ERROR',
+      source: 'Open Government Data Platform (data.gov.in)',
+      message: 'Could not reach official mandi API right now. Upload CSV or enter local prices.',
+      records: [],
+    },
+    { status: 504 }
+  );
 }
